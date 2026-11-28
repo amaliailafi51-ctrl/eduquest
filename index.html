@@ -2095,8 +2095,24 @@ function aiMateri(){ const s=DB.get('eq_siswa').find(x=>x.id===currentUser.id)||
   return DB.get('eq_misi').filter(m=>ids.includes(m.guru_id)&&!m.tes)
     .sort((a,b)=>(b.guru_id===aktif)-(a.guru_id===aktif))
     .map(m=>[m.judul,m.deskripsi,m.materi].filter(Boolean).join('\n')).join('\n\n').slice(0,5000); }
+// Soal kuis yang disalin murid tidak dikirim ke AI, supaya jawabannya tidak mungkin bocor
+const aiNorm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+function aiCekSoal(teks){ const t=aiNorm(teks);
+  for(const m of DB.get('eq_misi')) for(const q of (m.soal||[])){ const n=aiNorm(q.pertanyaan); if(n.length>=15&&t.includes(n)) return {m,q}; }
+  return null; }
 document.getElementById('aiForm').addEventListener('submit',async e=>{ e.preventDefault();
   const inp=document.getElementById('aiInp'), teks=inp.value.trim(); if(!teks||aiBusy||!aiMurid())return;
+  // Selama soal kuis tampil di layar, tidak ada pesan yang dikirim ke AI
+  if(document.getElementById('quizModal').classList.contains('show') && activeQuizMisi && document.querySelector('#quizContent .opt-btn')){
+    inp.value=''; aiBubble('me',teks); const q=activeQuizMisi.soal[cQ]||{};
+    aiBubble('bot', activeQuizMisi.tes ? 'Ini sedang mode tes, jadi aku belum bisa membantu. Setelah selesai, kita bahas bersama ya.'
+      : 'Kamu sedang mengerjakan kuis, jadi aku tidak memberi jawaban. Petunjuk: '+(q.petunjuk||'baca soalnya sekali lagi, lalu hubungkan dengan materi misi ini.')+' Menurutmu, konsep apa yang dipakai di soal ini?');
+    return; }
+  const soal=aiCekSoal(teks);
+  if(soal){ inp.value=''; aiBubble('me',teks);
+    aiBubble('bot', soal.m.tes ? 'Ini sedang mode tes, jadi aku belum bisa membantu. Setelah selesai, kita bahas bersama ya.'
+      : 'Ini soal kuis, jadi aku tidak memberi jawabannya. Petunjuk: '+(soal.q.petunjuk||'baca soalnya sekali lagi, lalu hubungkan dengan materi misi ini.')+' Menurutmu, konsep apa yang dipakai di soal ini?');
+    return; }
   aiBusy=true; inp.value=''; const hist=aiHist, owner=aiOwner; hist.push({role:'user',content:teks}); aiBubble('me',teks);
   const wait=aiBubble('bot','Sedang berpikir...');
   try{ const r=await fetch(CHAT_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-8),materi:aiMateri()})});
